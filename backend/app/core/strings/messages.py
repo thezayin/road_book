@@ -1,0 +1,11 @@
+class ErrorMessages:
+    USER_SUSPENDED = "Your account has been suspended. Contact support for assistance."
+    USER_BANNED = "Your account has been permanently restricted."
+    UNAUTHORIZED = "Authentication credentials are missing or invalid."
+    FORBIDDEN = "You do not have permission to perform this action."
+    ADMIN_REQUIRED = "Super-admin privileges are required for this resource."
+    TENANT_MISMATCH = "Access denied for the requested organization."
+    NOT_FOUND = "The requested resource was not found."
+    CONFLICT = "A resource with these details already exists."
+    VALIDATION_ERROR = "Request validation failed."
+    INTERNAL_ERROR = "An unexpected server error occurred."
