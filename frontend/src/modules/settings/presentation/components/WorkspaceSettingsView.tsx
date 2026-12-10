@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowUpRight,
   Building2,
   CheckCircle2,
   Download,
@@ -72,6 +73,13 @@ export function WorkspaceSettingsView({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
+  const [subscription, setSubscription] = useState<{
+    plan_tier: string;
+    subscription_status: string;
+    loads_used_this_month: number;
+    monthly_load_limit: number | null;
+  } | null>(null);
+
   const [confirmStepArmed, setConfirmStepArmed] = useState(false);
   const [confirmPhrase, setConfirmPhrase] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -86,6 +94,25 @@ export function WorkspaceSettingsView({
     setDeductionUsd(profile.tenant.default_deduction_usd);
     setPaymentTermsDays(profile.tenant.payment_terms_days);
   }, [profile]);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{
+      plan_tier: string;
+      subscription_status: string;
+      loads_used_this_month: number;
+      monthly_load_limit: number | null;
+    }>("/billing/subscription")
+      .then((res) => {
+        if (active) setSubscription(res);
+      })
+      .catch(() => {
+        // Fallback to local count if billing endpoint is unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const canEditWorkspace =
     !profile ||
@@ -175,7 +202,14 @@ export function WorkspaceSettingsView({
     }
   }
 
-  const usedLoads = Math.min(5, liveCount);
+  const planTier = subscription?.plan_tier ?? "free";
+  const planLabel = planTier.charAt(0).toUpperCase() + planTier.slice(1);
+  const monthlyLimit = subscription ? subscription.monthly_load_limit : 5;
+  const loadsUsed = subscription ? subscription.loads_used_this_month : liveCount;
+  const usagePct =
+    monthlyLimit && monthlyLimit > 0
+      ? Math.min(100, Math.round((loadsUsed / monthlyLimit) * 100))
+      : 0;
 
   return (
     <div className="space-y-6">
@@ -374,21 +408,46 @@ export function WorkspaceSettingsView({
       </form>
 
       <div className="rounded-3xl border border-white/90 bg-white/80 backdrop-blur-xl p-6 shadow-[0_16px_40px_-14px_rgba(15,23,42,0.08)] space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="inline-flex items-center gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2 flex-1 min-w-[240px]">
+            <div className="inline-flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900">
                 Plan, Security &amp; Data Portability
               </h3>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-900 px-2.5 py-0.5 text-[11px] font-semibold">
                 <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                Free plan · {usedLoads} of 5 loads used
+                {planLabel} plan ·{" "}
+                {monthlyLimit
+                  ? `${loadsUsed} of ${monthlyLimit} loads used this month`
+                  : `${loadsUsed} loads this month (Unlimited)`}
               </span>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed mt-1">
+
+            {monthlyLimit && (
+              <div className="max-w-md space-y-1">
+                <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      loadsUsed >= monthlyLimit ? "bg-amber-500" : "bg-emerald-500"
+                    }`}
+                    style={{ width: `${usagePct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <p className="text-xs text-slate-600 leading-relaxed">
               Multi-tenant row isolation, 48-hour session enforcement, Cloudflare R2 document storage, and Brevo SMTP delivery are active.
             </p>
           </div>
+
+          <Link
+            href="/pricing"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-xs font-semibold shadow-xs transition shrink-0"
+          >
+            <span>{planTier === "free" ? "Upgrade plan" : "Manage plan"}</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+          </Link>
         </div>
 
         <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
