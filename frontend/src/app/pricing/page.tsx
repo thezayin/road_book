@@ -10,6 +10,7 @@ interface PlanItem {
   id: "free" | "solo" | "agency" | "team";
   name: string;
   price_usd: number;
+  formatted_price?: string;
   monthly_load_limit: number | null;
   max_users: number;
   features: string[];
@@ -69,6 +70,7 @@ const DEFAULT_PLANS: PlanItem[] = [
 ];
 
 export default function PricingPage() {
+  const [plans, setPlans] = useState<PlanItem[]>(DEFAULT_PLANS);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [currentTier, setCurrentTier] = useState<string | null>(null);
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
@@ -77,6 +79,15 @@ export default function PricingPage() {
   useEffect(() => {
     let active = true;
     async function loadSessionAndPlan() {
+      try {
+        const publicPlans = await apiFetch<{ plans: PlanItem[] }>("/billing/plans");
+        if (active && Array.isArray(publicPlans.plans) && publicPlans.plans.length > 0) {
+          setPlans(publicPlans.plans);
+        }
+      } catch {
+        // Fallback to DEFAULT_PLANS if backend is unreachable
+      }
+
       const supabase = createSupabaseClient();
       const {
         data: { session },
@@ -134,7 +145,7 @@ export default function PricingPage() {
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 text-slate-900">
       <header className="border-b border-slate-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
-          <Link href="/login" className="inline-flex items-center gap-2.5">
+          <Link href={isSignedIn ? "/dashboard" : "/login"} className="inline-flex items-center gap-2.5">
             <span className="h-8 w-8 rounded-xl bg-[#141a17] text-emerald-400 font-mono font-bold text-sm flex items-center justify-center">
               RB
             </span>
@@ -182,7 +193,7 @@ export default function PricingPage() {
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-          {DEFAULT_PLANS.map((plan) => {
+          {plans.map((plan) => {
             const isCurrent = currentTier === plan.id;
             const highlight = plan.id === "solo";
             return (
@@ -211,7 +222,7 @@ export default function PricingPage() {
 
                   <div>
                     <span className="text-3xl font-mono font-bold">
-                      ${plan.price_usd}
+                      {plan.formatted_price ?? `$${plan.price_usd}`}
                     </span>
                     <span
                       className={`text-xs ml-1 ${

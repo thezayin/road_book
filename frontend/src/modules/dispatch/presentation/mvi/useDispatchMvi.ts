@@ -173,8 +173,13 @@ export function useDispatchMvi(onUnauthenticated: () => void) {
             showToast(
               `${intent.docKey} marked as ${intent.nextValue ? "on file" : "missing"}.`
             );
-          } catch {
-            showToast(`Could not update ${intent.docKey} status.`);
+          } catch (err) {
+            const detail = err instanceof Error && err.message ? err.message : "";
+            showToast(
+              detail
+                ? `Could not update ${intent.docKey}: ${detail}`
+                : `Could not update ${intent.docKey} status.`
+            );
           } finally {
             setUpdatingLoad(false);
           }

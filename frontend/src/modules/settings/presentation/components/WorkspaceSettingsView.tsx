@@ -72,6 +72,7 @@ export function WorkspaceSettingsView({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [openingPortal, setOpeningPortal] = useState(false);
 
   const [subscription, setSubscription] = useState<{
     plan_tier: string;
@@ -148,6 +149,25 @@ export function WorkspaceSettingsView({
     } finally {
       setSaving(false);
     }
+  }
+
+
+  async function handleManagePlan() {
+    setOpeningPortal(true);
+    try {
+      const res = await apiFetch<{ portal_url: string | null }>("/billing/portal", {
+        method: "POST",
+      });
+      if (res.portal_url) {
+        window.location.href = res.portal_url;
+        return;
+      }
+    } catch {
+      // Fallback to /pricing when workspace has no Stripe customer yet
+    } finally {
+      setOpeningPortal(false);
+    }
+    window.location.href = "/pricing";
   }
 
   async function handleExportJson() {
@@ -441,13 +461,25 @@ export function WorkspaceSettingsView({
             </p>
           </div>
 
-          <Link
-            href="/pricing"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-xs font-semibold shadow-xs transition shrink-0"
-          >
-            <span>{planTier === "free" ? "Upgrade plan" : "Manage plan"}</span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-          </Link>
+          {planTier === "free" ? (
+            <Link
+              href="/pricing"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-xs font-semibold shadow-xs transition shrink-0"
+            >
+              <span>Upgrade plan</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled={openingPortal}
+              onClick={handleManagePlan}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white px-4 py-2 text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer"
+            >
+              <span>{openingPortal ? "Opening portal..." : "Manage plan"}</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">

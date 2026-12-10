@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { createSupabaseClient } from "@/core/auth/supabaseClient";
 import {
   ArrowRight,
   Calculator,
@@ -17,6 +18,21 @@ type CalcTab = "rpm" | "deadhead" | "profit";
 
 export default function FreightCalculatorsPage() {
   const [activeTab, setActiveTab] = useState<CalcTab>("rpm");
+  const [isSignedIn, setIsSignedIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    createSupabaseClient()
+      .auth.getSession()
+      .then(({ data: { session } }) => {
+        if (active && session?.user?.email_confirmed_at) {
+          setIsSignedIn(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // 1. Rate per Mile inputs
   const [rpmRate, setRpmRate] = useState<number>(2150);
@@ -116,7 +132,7 @@ export default function FreightCalculatorsPage() {
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 text-slate-900">
       <header className="border-b border-slate-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-20">
         <div className="max-w-5xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
-          <Link href="/login" className="inline-flex items-center gap-2.5">
+          <Link href={isSignedIn ? "/dashboard" : "/login"} className="inline-flex items-center gap-2.5">
             <span className="h-8 w-8 rounded-xl bg-[#141a17] text-emerald-400 font-mono font-bold text-sm flex items-center justify-center">
               RB
             </span>
@@ -128,26 +144,38 @@ export default function FreightCalculatorsPage() {
             </span>
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <Link
               href="/pricing"
               className="text-xs font-semibold text-slate-600 hover:text-slate-900"
             >
               Pricing
             </Link>
-            <Link
-              href="/login"
-              className="text-xs font-semibold text-slate-600 hover:text-slate-900"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-xs font-semibold shadow-xs transition"
-            >
-              <span>Start free (5 loads/mo)</span>
-              <ArrowRight className="w-3.5 h-3.5 text-emerald-400" />
-            </Link>
+            {isSignedIn ? (
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-xs font-semibold shadow-xs transition"
+              >
+                <span>Back to Dashboard</span>
+                <ArrowRight className="w-3.5 h-3.5 text-emerald-400" />
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href={isSignedIn ? "/dashboard" : "/signup"}
+                  className="text-xs font-semibold text-slate-600 hover:text-slate-900"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/signup"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-xs font-semibold shadow-xs transition"
+                >
+                  <span>Start free (5 loads/mo)</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-emerald-400" />
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -286,7 +314,7 @@ export default function FreightCalculatorsPage() {
                 </div>
               </div>
               <Link
-                href="/login"
+                href={isSignedIn ? "/dashboard" : "/signup"}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs py-3 px-4 transition"
               >
                 <span>Extract rate cons &amp; invoice in 5 mins</span>
@@ -388,7 +416,7 @@ export default function FreightCalculatorsPage() {
                 </div>
               </div>
               <Link
-                href="/login"
+                href={isSignedIn ? "/dashboard" : "/signup"}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs py-3 px-4 transition"
               >
                 <span>Track every load &amp; settlement in Roadbook</span>
@@ -542,7 +570,7 @@ export default function FreightCalculatorsPage() {
                 </div>
               </div>
               <Link
-                href="/login"
+                href={isSignedIn ? "/dashboard" : "/signup"}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs py-3 px-4 transition"
               >
                 <span>Turn rate con PDFs into invoices free</span>
@@ -566,7 +594,7 @@ export default function FreightCalculatorsPage() {
             </p>
           </div>
           <Link
-            href="/login"
+            href={isSignedIn ? "/dashboard" : "/signup"}
             className="shrink-0 inline-flex items-center gap-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white px-5 py-3 text-xs font-semibold shadow-sm transition"
           >
             <span>Create free Roadbook account</span>
