@@ -16,6 +16,8 @@ from app.core.strings.messages import ErrorMessages
 from app.modules.auth.domain.service import AuthService
 from app.modules.auth.presentation.schemas import (
     AuthSyncRequest,
+    TeamInviteRequest,
+    TeamRosterResponse,
     UserProfileResponse,
     WorkspaceSettingsUpdateRequest,
 )
@@ -86,6 +88,32 @@ async def update_workspace_settings(
 ) -> UserProfileResponse:
     service = AuthService(session)
     return await service.update_workspace_settings(
+        supabase_uid=current_user.supabase_uid,
+        payload=payload,
+        request=request,
+    )
+
+
+@router.get("/team", response_model=TeamRosterResponse)
+async def get_team_roster(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> TeamRosterResponse:
+    service = AuthService(session)
+    return await service.get_team_roster(current_user.supabase_uid)
+
+
+@router.post("/invite")
+async def invite_team_member(
+    payload: TeamInviteRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(
+        require_tenant_roles(TenantRole.OWNER, TenantRole.ADMIN)
+    ),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    service = AuthService(session)
+    return await service.invite_team_member(
         supabase_uid=current_user.supabase_uid,
         payload=payload,
         request=request,

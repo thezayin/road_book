@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { UiLoadRow } from "@/modules/dispatch/domain/loadModels";
 import { WorkspaceTenantProfile } from "@/modules/settings/presentation/components/WorkspaceSettingsView";
+import { apiFetch } from "@/core/api/httpClient";
 import { DispatchIntent } from "@/modules/dispatch/presentation/mvi/dispatchContract";
 
 interface SettlementsWorkspaceViewProps {
@@ -36,6 +37,12 @@ export function SettlementsWorkspaceView({
   const [query, setQuery] = useState("");
   const [settledIds, setSettledIds] = useState<Record<string, boolean>>({});
   const [statementRow, setStatementRow] = useState<UiLoadRow | null>(null);
+  const [settlementEmail, setSettlementEmail] = useState("");
+  const [sendingSettlementEmail, setSendingSettlementEmail] = useState(false);
+  const [settlementEmailStatus, setSettlementEmailStatus] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   const isSettled = (row: UiLoadRow) =>
     Boolean(settledIds[row.id]) || row.status === "Paid";
@@ -105,6 +112,48 @@ export function SettlementsWorkspaceView({
       });
     }
   };
+
+  async function handleSendSettlementEmail() {
+    if (!statementRow) return;
+    if (!settlementEmail.trim()) {
+      setSettlementEmailStatus({
+        kind: "err",
+        text: "Enter a driver or carrier email address first.",
+      });
+      return;
+    }
+    const cleanSplit = Math.min(100, Math.max(0, splitPercent));
+    const cleanDed = Math.max(0, deductionPerLoad);
+    const netNum = Math.max(0, Math.round(statementRow.rateNum * (cleanSplit / 100)) - cleanDed);
+
+    setSendingSettlementEmail(true);
+    setSettlementEmailStatus(null);
+    try {
+      await apiFetch("/billing/send-settlement", {
+        method: "POST",
+        body: JSON.stringify({
+          recipient_email: settlementEmail.trim(),
+          settlement_number: `STL-${statementRow.id}`,
+          load_reference: statementRow.id,
+          driver_or_carrier_name: statementRow.broker,
+          route_summary: `${statementRow.from} -> ${statementRow.to}`,
+          gross_amount: statementRow.rate,
+          net_payout: `$${netNum.toLocaleString("en-US")}`,
+        }),
+      });
+      setSettlementEmailStatus({
+        kind: "ok",
+        text: `Settlement STL-${statementRow.id} sent to ${settlementEmail.trim()}.`,
+      });
+    } catch (err) {
+      setSettlementEmailStatus({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Could not send settlement email.",
+      });
+    } finally {
+      setSendingSettlementEmail(false);
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -378,6 +427,42 @@ export function SettlementsWorkspaceView({
                   ).toLocaleString("en-US")}
                 </span>
               </div>
+            </div>
+
+            <div className="px-6 py-3.5 bg-slate-50/70 border-t border-slate-200/80 space-y-2">
+              <label
+                htmlFor="settlement-recipient-email"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600"
+              >
+                Send Settlement Statement by Email
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="settlement-recipient-email"
+                  type="email"
+                  value={settlementEmail}
+                  onChange={(e) => setSettlementEmail(e.target.value)}
+                  placeholder="driver-or-carrier@example.com"
+                  className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={sendingSettlementEmail}
+                  onClick={handleSendSettlementEmail}
+                  className="inline-flex items-center justify-center h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-xs font-semibold text-white cursor-pointer shrink-0"
+                >
+                  {sendingSettlementEmail ? "Sending..." : "Send settlement"}
+                </button>
+              </div>
+              {settlementEmailStatus && (
+                <p
+                  className={`text-xs font-medium ${
+                    settlementEmailStatus.kind === "ok" ? "text-emerald-700" : "text-rose-700"
+                  }`}
+                >
+                  {settlementEmailStatus.text}
+                </p>
+              )}
             </div>
 
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200/80 flex items-center justify-end gap-2.5">

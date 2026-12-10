@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { UiLoadRow } from "@/modules/dispatch/domain/loadModels";
 import { WorkspaceTenantProfile } from "@/modules/settings/presentation/components/WorkspaceSettingsView";
+import { apiFetch } from "@/core/api/httpClient";
 import { DispatchIntent } from "@/modules/dispatch/presentation/mvi/dispatchContract";
 
 type InvoiceFilter = "All" | "Ready" | "Awaiting" | "Paid";
@@ -42,6 +43,9 @@ export function InvoicesWorkspaceView({
   const [selectedInvoiceRow, setSelectedInvoiceRow] = useState<UiLoadRow | null>(
     null
   );
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const summary = useMemo(() => {
     const readyRows = rows.filter((r) => r.status === "Ready to invoice");
@@ -76,6 +80,41 @@ export function InvoicesWorkspaceView({
       );
     });
   }, [rows, filter, query]);
+
+  async function handleSendInvoiceEmail() {
+    if (!selectedInvoiceRow) return;
+    if (!recipientEmail.trim()) {
+      setEmailStatus({ kind: "err", text: "Enter a broker billing email address first." });
+      return;
+    }
+    setSendingEmail(true);
+    setEmailStatus(null);
+    try {
+      await apiFetch("/billing/send-invoice", {
+        method: "POST",
+        body: JSON.stringify({
+          recipient_email: recipientEmail.trim(),
+          invoice_number: `INV-${selectedInvoiceRow.id}`,
+          load_reference: selectedInvoiceRow.id,
+          broker_name: selectedInvoiceRow.broker,
+          route_summary: `${selectedInvoiceRow.from} -> ${selectedInvoiceRow.to}`,
+          total_amount: selectedInvoiceRow.rate,
+          status_label: selectedInvoiceRow.status,
+        }),
+      });
+      setEmailStatus({
+        kind: "ok",
+        text: `Invoice INV-${selectedInvoiceRow.id} sent to ${recipientEmail.trim()}.`,
+      });
+    } catch (err) {
+      setEmailStatus({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Could not send invoice email.",
+      });
+    } finally {
+      setSendingEmail(false);
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -349,6 +388,42 @@ export function InvoicesWorkspaceView({
                   {selectedInvoiceRow.rate}
                 </div>
               </div>
+            </div>
+
+            <div className="px-6 py-3.5 bg-slate-50/70 border-t border-slate-200/80 space-y-2">
+              <label
+                htmlFor="invoice-recipient-email"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600"
+              >
+                Send Invoice to Broker Email
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="invoice-recipient-email"
+                  type="email"
+                  value={recipientEmail}
+                  onChange={(e) => setRecipientEmail(e.target.value)}
+                  placeholder="billing@broker-company.com"
+                  className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={sendingEmail}
+                  onClick={handleSendInvoiceEmail}
+                  className="inline-flex items-center justify-center h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-xs font-semibold text-white cursor-pointer shrink-0"
+                >
+                  {sendingEmail ? "Sending..." : "Send invoice"}
+                </button>
+              </div>
+              {emailStatus && (
+                <p
+                  className={`text-xs font-medium ${
+                    emailStatus.kind === "ok" ? "text-emerald-700" : "text-rose-700"
+                  }`}
+                >
+                  {emailStatus.text}
+                </p>
+              )}
             </div>
 
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200/80 flex items-center justify-end gap-2.5">

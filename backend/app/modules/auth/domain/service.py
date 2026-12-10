@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
+from typing import ClassVar
 
-from fastapi import Request
+from fastapi import HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database.models.identity import (
@@ -12,10 +13,14 @@ from app.core.database.redis import get_redis_client
 from app.core.exceptions.errors import UnauthorizedError, UserSuspendedError
 from app.core.security.audit import AuditService
 from app.core.security.presence import PresenceAndStatusService
+from app.core.services.mailer import MailDeliveryError, send_transactional_email
 from app.core.strings.messages import ErrorMessages
 from app.modules.auth.data.repository import AuthRepository
 from app.modules.auth.presentation.schemas import (
     AuthSyncRequest,
+    TeamInviteRequest,
+    TeamMemberItem,
+    TeamRosterResponse,
     TenantSummaryResponse,
     UserProfileResponse,
     WorkspaceSettingsUpdateRequest,
@@ -252,3 +257,100 @@ class AuthService:
         await self.session.commit()
         await self.presence.remove_online(user_id)
         return {"status": "erased", "user_id": str(user_id)}
+
+    PLAN_SEAT_LIMITS: ClassVar[dict[str, int]] = {
+        "free": 1,
+        "solo": 1,
+        "agency": 5,
+        "team": 25,
+    }
+
+    async def get_team_roster(self, supabase_uid: str) -> TeamRosterResponse:
+        user = await self.repo.get_user_by_supabase_uid(supabase_uid)
+        if user is None:
+            raise UnauthorizedError("User profile has not been provisioned.")
+
+        members = await self.repo.list_tenant_users(user.tenant_id)
+        plan_tier = (user.tenant.plan_tier or "free").lower()
+        seat_limit = self.PLAN_SEAT_LIMITS.get(plan_tier, 1)
+        return TeamRosterResponse(
+            plan_tier=plan_tier,
+            seat_limit=seat_limit,
+            active_seats=len(members),
+            members=[
+                TeamMemberItem(
+                    id=m.id,
+                    email=m.email,
+                    full_name=m.full_name,
+                    tenant_role=m.tenant_role,
+                    status=m.status,
+                    last_seen_at=m.last_seen_at,
+                )
+                for m in members
+            ],
+        )
+
+    async def invite_team_member(
+        self,
+        *,
+        supabase_uid: str,
+        payload: TeamInviteRequest,
+        request: Request,
+    ) -> dict:
+        actor = await self.repo.get_user_by_supabase_uid(supabase_uid)
+        if actor is None:
+            raise UnauthorizedError("User profile has not been provisioned.")
+
+        invite_email = payload.email.strip().lower()
+        if "@" not in invite_email or "." not in invite_email.split("@")[-1]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Enter a valid team member email address.",
+            )
+
+        members = await self.repo.list_tenant_users(actor.tenant_id)
+        plan_tier = (actor.tenant.plan_tier or "free").lower()
+        seat_limit = self.PLAN_SEAT_LIMITS.get(plan_tier, 1)
+        if len(members) >= seat_limit:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Your {plan_tier} plan includes {seat_limit} seat(s). Upgrade to Agency or Team to invite more members.",
+            )
+
+        subject = f"Invitation to join {actor.tenant.name} on Roadbook"
+        text_body = (
+            f"{actor.full_name} invited you to join {actor.tenant.name} as {payload.role.value} on Roadbook.\n"
+            f"Sign in to accept access for your workspace.\n"
+        )
+        html_body = (
+            f"<h2>You're invited to {actor.tenant.name}</h2>"
+            f"<p><strong>{actor.full_name}</strong> invited <strong>{invite_email}</strong> "
+            f"to join as <strong>{payload.role.value}</strong>.</p>"
+        )
+
+        try:
+            provider = await send_transactional_email(
+                recipient_email=invite_email,
+                subject=subject,
+                html_body=html_body,
+                text_body=text_body,
+            )
+        except MailDeliveryError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+        await self.audit.record_audit_log(
+            action="team.member_invited",
+            actor_id=actor.id,
+            tenant_id=actor.tenant_id,
+            target_type="invitation",
+            target_id=invite_email,
+            request=request,
+            metadata={"role": payload.role.value, "provider": provider},
+        )
+        await self.session.commit()
+        return {
+            "invited": True,
+            "email": invite_email,
+            "role": payload.role.value,
+            "provider": provider,
+        }

@@ -49,6 +49,15 @@ class Settings(BaseSettings):
     STRIPE_PRICE_TEAM: str = ""
     FRONTEND_BASE_URL: str = "http://localhost:3000"
 
+    # Transactional Email (Brevo API or SMTP)
+    BREVO_API_KEY: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    MAIL_FROM_ADDRESS: str = "dispatch@roadbook.app"
+    MAIL_FROM_NAME: str = "Roadbook Dispatch"
+
     # Observability
     SENTRY_DSN_BACKEND: str = ""
     POSTHOG_API_KEY: str = ""

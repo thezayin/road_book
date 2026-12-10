@@ -73,6 +73,26 @@ export function WorkspaceSettingsView({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [openingPortal, setOpeningPortal] = useState(false);
+  const [teamRoster, setTeamRoster] = useState<{
+    plan_tier: string;
+    seat_limit: number;
+    active_seats: number;
+    members: Array<{
+      id: string;
+      email: string;
+      full_name: string;
+      tenant_role: string;
+      status: string;
+      last_seen_at: string | null;
+    }>;
+  } | null>(null);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"dispatcher" | "driver" | "admin">("dispatcher");
+  const [invitingMember, setInvitingMember] = useState(false);
+  const [inviteFeedback, setInviteFeedback] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   const [subscription, setSubscription] = useState<{
     plan_tier: string;
@@ -109,6 +129,25 @@ export function WorkspaceSettingsView({
       })
       .catch(() => {
         // Fallback to local count if billing endpoint is unreachable
+      });
+    apiFetch<{
+      plan_tier: string;
+      seat_limit: number;
+      active_seats: number;
+      members: Array<{
+        id: string;
+        email: string;
+        full_name: string;
+        tenant_role: string;
+        status: string;
+        last_seen_at: string | null;
+      }>;
+    }>("/auth/team")
+      .then((res) => {
+        if (active) setTeamRoster(res);
+      })
+      .catch(() => {
+        // Ignore if team endpoint is unavailable
       });
     return () => {
       active = false;
@@ -168,6 +207,52 @@ export function WorkspaceSettingsView({
       setOpeningPortal(false);
     }
     window.location.href = "/pricing";
+  }
+
+
+  async function handleInviteMember(e: React.FormEvent) {
+    e.preventDefault();
+    if (!inviteEmail.trim()) {
+      setInviteFeedback({ kind: "err", text: "Enter an email address to invite." });
+      return;
+    }
+    setInvitingMember(true);
+    setInviteFeedback(null);
+    try {
+      await apiFetch("/auth/invite", {
+        method: "POST",
+        body: JSON.stringify({
+          email: inviteEmail.trim(),
+          role: inviteRole,
+        }),
+      });
+      setInviteFeedback({
+        kind: "ok",
+        text: `Invitation sent to ${inviteEmail.trim()} as ${inviteRole}.`,
+      });
+      setInviteEmail("");
+      const refreshed = await apiFetch<{
+        plan_tier: string;
+        seat_limit: number;
+        active_seats: number;
+        members: Array<{
+          id: string;
+          email: string;
+          full_name: string;
+          tenant_role: string;
+          status: string;
+          last_seen_at: string | null;
+        }>;
+      }>("/auth/team");
+      setTeamRoster(refreshed);
+    } catch (err) {
+      setInviteFeedback({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Could not send team invite.",
+      });
+    } finally {
+      setInvitingMember(false);
+    }
   }
 
   async function handleExportJson() {
@@ -479,6 +564,87 @@ export function WorkspaceSettingsView({
               <span>{openingPortal ? "Opening portal..." : "Manage plan"}</span>
               <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
             </button>
+          )}
+        </div>
+
+        <div className="pt-4 border-t border-slate-200/80 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Team Members &amp; Invitations
+              </h3>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {teamRoster
+                  ? `${teamRoster.active_seats} of ${teamRoster.seat_limit} seat(s) active on ${teamRoster.plan_tier} plan`
+                  : "Manage workspace roles and invite dispatchers or drivers."}
+              </p>
+            </div>
+          </div>
+
+          {teamRoster && teamRoster.members.length > 0 && (
+            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white/70">
+              {teamRoster.members.map((m) => (
+                <div
+                  key={m.id}
+                  className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <span className="font-semibold text-slate-900">{m.full_name}</span>
+                    <span className="text-slate-500 ml-2">{m.email}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-slate-700">
+                      {m.tenant_role}
+                    </span>
+                    <span className="text-[11px] font-medium text-emerald-700 capitalize">
+                      {m.status}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {canEditWorkspace && (
+            <form onSubmit={handleInviteMember} className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="email"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="teammate@company.com"
+                aria-label="Invite member email"
+                className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+              <select
+                value={inviteRole}
+                onChange={(e) =>
+                  setInviteRole(e.target.value as "dispatcher" | "driver" | "admin")
+                }
+                aria-label="Invite member role"
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-900 focus:outline-none"
+              >
+                <option value="dispatcher">Dispatcher</option>
+                <option value="driver">Driver</option>
+                <option value="admin">Admin</option>
+              </select>
+              <button
+                type="submit"
+                disabled={invitingMember}
+                className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-xs font-semibold text-white cursor-pointer shrink-0"
+              >
+                {invitingMember ? "Sending invite..." : "Send invite"}
+              </button>
+            </form>
+          )}
+
+          {inviteFeedback && (
+            <p
+              className={`text-xs font-medium ${
+                inviteFeedback.kind === "ok" ? "text-emerald-700" : "text-rose-700"
+              }`}
+            >
+              {inviteFeedback.text}
+            </p>
           )}
         </div>
 

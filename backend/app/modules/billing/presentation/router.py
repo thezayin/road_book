@@ -18,6 +18,7 @@ from app.core.database.models.identity import TenantModel, TenantRole
 from app.core.database.session import get_db_session
 from app.core.security.audit import AuditService
 from app.core.security.auth import AuthenticatedUser, get_current_user, require_tenant_roles
+from app.core.services.mailer import MailDeliveryError, send_transactional_email
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/billing", tags=["Billing"])
@@ -312,6 +313,134 @@ async def create_stripe_customer_portal_session(
     await session.commit()
 
     return {"portal_url": data.get("url")}
+
+
+class SendInvoiceEmailRequest(BaseModel):
+    recipient_email: str = Field(min_length=3, max_length=320)
+    invoice_number: str = Field(min_length=1, max_length=128)
+    load_reference: str = Field(min_length=1, max_length=128)
+    broker_name: str = Field(min_length=1, max_length=255)
+    route_summary: str = Field(min_length=1, max_length=255)
+    total_amount: str = Field(min_length=1, max_length=64)
+    status_label: str = Field(default="Invoiced", max_length=64)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class SendSettlementEmailRequest(BaseModel):
+    recipient_email: str = Field(min_length=3, max_length=320)
+    settlement_number: str = Field(min_length=1, max_length=128)
+    load_reference: str = Field(min_length=1, max_length=128)
+    driver_or_carrier_name: str = Field(min_length=1, max_length=255)
+    route_summary: str = Field(min_length=1, max_length=255)
+    gross_amount: str = Field(min_length=1, max_length=64)
+    net_payout: str = Field(min_length=1, max_length=64)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+@router.post("/send-invoice")
+async def send_invoice_email(
+    payload: SendInvoiceEmailRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(
+        require_tenant_roles(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.DISPATCHER)
+    ),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    subject = f"Carrier Invoice {payload.invoice_number} · Load {payload.load_reference} ({payload.total_amount})"
+    text_body = (
+        f"Invoice: {payload.invoice_number}\n"
+        f"Load Reference: {payload.load_reference}\n"
+        f"Broker: {payload.broker_name}\n"
+        f"Route: {payload.route_summary}\n"
+        f"Status: {payload.status_label}\n"
+        f"Total Amount: {payload.total_amount}\n"
+        + (f"Notes: {payload.notes}\n" if payload.notes else "")
+    )
+    html_body = (
+        f"<h2>Carrier Invoice {payload.invoice_number}</h2>"
+        f"<p><strong>Load Reference:</strong> {payload.load_reference}</p>"
+        f"<p><strong>Broker:</strong> {payload.broker_name}</p>"
+        f"<p><strong>Route:</strong> {payload.route_summary}</p>"
+        f"<p><strong>Status:</strong> {payload.status_label}</p>"
+        f"<p><strong>Total Amount:</strong> {payload.total_amount}</p>"
+        + (f"<p><strong>Notes:</strong> {payload.notes}</p>" if payload.notes else "")
+    )
+
+    try:
+        provider = await send_transactional_email(
+            recipient_email=payload.recipient_email,
+            subject=subject,
+            html_body=html_body,
+            text_body=text_body,
+        )
+    except MailDeliveryError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+    audit = AuditService(session)
+    await audit.record_audit_log(
+        action="billing.invoice_emailed",
+        actor_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        target_type="invoice",
+        target_id=payload.invoice_number,
+        request=request,
+        metadata={"recipient": payload.recipient_email, "provider": provider},
+    )
+    await session.commit()
+    return {"sent": True, "provider": provider, "recipient": payload.recipient_email}
+
+
+@router.post("/send-settlement")
+async def send_settlement_email(
+    payload: SendSettlementEmailRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(
+        require_tenant_roles(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.DISPATCHER)
+    ),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    subject = f"Settlement Statement {payload.settlement_number} · Load {payload.load_reference} (Net {payload.net_payout})"
+    text_body = (
+        f"Settlement: {payload.settlement_number}\n"
+        f"Load Reference: {payload.load_reference}\n"
+        f"Recipient: {payload.driver_or_carrier_name}\n"
+        f"Route: {payload.route_summary}\n"
+        f"Gross Rate: {payload.gross_amount}\n"
+        f"Net Settlement Payout: {payload.net_payout}\n"
+        + (f"Notes: {payload.notes}\n" if payload.notes else "")
+    )
+    html_body = (
+        f"<h2>Settlement Statement {payload.settlement_number}</h2>"
+        f"<p><strong>Load Reference:</strong> {payload.load_reference}</p>"
+        f"<p><strong>Recipient:</strong> {payload.driver_or_carrier_name}</p>"
+        f"<p><strong>Route:</strong> {payload.route_summary}</p>"
+        f"<p><strong>Gross Rate:</strong> {payload.gross_amount}</p>"
+        f"<p><strong>Net Settlement Payout:</strong> {payload.net_payout}</p>"
+        + (f"<p><strong>Notes:</strong> {payload.notes}</p>" if payload.notes else "")
+    )
+
+    try:
+        provider = await send_transactional_email(
+            recipient_email=payload.recipient_email,
+            subject=subject,
+            html_body=html_body,
+            text_body=text_body,
+        )
+    except MailDeliveryError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+    audit = AuditService(session)
+    await audit.record_audit_log(
+        action="billing.settlement_emailed",
+        actor_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        target_type="settlement",
+        target_id=payload.settlement_number,
+        request=request,
+        metadata={"recipient": payload.recipient_email, "provider": provider},
+    )
+    await session.commit()
+    return {"sent": True, "provider": provider, "recipient": payload.recipient_email}
 
 
 def _verify_stripe_signature(payload_bytes: bytes, sig_header: str, secret: str) -> bool:

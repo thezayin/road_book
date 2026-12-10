@@ -48,3 +48,24 @@ class UserProfileResponse(BaseModel):
     last_login_at: datetime | None
     last_seen_at: datetime | None
     tenant: TenantSummaryResponse
+
+
+class TeamInviteRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    role: TenantRole = Field(default=TenantRole.DISPATCHER)
+
+
+class TeamMemberItem(BaseModel):
+    id: uuid.UUID
+    email: str
+    full_name: str
+    tenant_role: TenantRole
+    status: AccountStatus
+    last_seen_at: datetime | None
+
+
+class TeamRosterResponse(BaseModel):
+    plan_tier: str
+    seat_limit: int
+    active_seats: int
+    members: list[TeamMemberItem]

@@ -67,6 +67,14 @@ class AuthRepository:
         user.tenant = tenant
         return user
 
+    async def list_tenant_users(self, tenant_id: uuid.UUID) -> list[UserModel]:
+        result = await self.session.execute(
+            select(UserModel)
+            .where(UserModel.tenant_id == tenant_id)
+            .order_by(UserModel.created_at.asc())
+        )
+        return list(result.scalars().all())
+
     async def list_user_login_events(self, user_id: uuid.UUID) -> list[LoginEventModel]:
         result = await self.session.execute(
             select(LoginEventModel)
