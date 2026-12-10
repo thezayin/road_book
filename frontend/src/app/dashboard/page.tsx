@@ -45,6 +45,7 @@ export default function DashboardPage() {
   const [workspaceProfile, setWorkspaceProfile] = useState<WorkspaceUserProfile | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTodayFormatted(
       new Intl.DateTimeFormat("en-GB", {
         weekday: "short",

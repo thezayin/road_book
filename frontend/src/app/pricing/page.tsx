@@ -123,7 +123,7 @@ export default function PricingPage() {
         body: JSON.stringify({ plan_id: planId }),
       });
       if (res.checkout_configured && res.checkout_url) {
-        window.location.href = res.checkout_url;
+        window.location.assign(res.checkout_url);
         return;
       }
       setBannerMsg(

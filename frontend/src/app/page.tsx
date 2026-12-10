@@ -787,7 +787,7 @@ export default function HomePage() {
               </p>
               <h3 className="text-base font-bold text-slate-900">Roles, Invites &amp; Quota</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Invite team members according to your plan's seat limit and configure default split
+                Invite team members according to your plan&apos;s seat limit and configure default split
                 %, deductions, MC/DOT numbers, and payment terms.
               </p>
             </div>

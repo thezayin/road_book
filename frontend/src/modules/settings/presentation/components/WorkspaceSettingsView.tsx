@@ -106,15 +106,16 @@ export function WorkspaceSettingsView({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!profile) return;
+  const [hydratedTenantId, setHydratedTenantId] = useState<string | null>(null);
+  if (profile && profile.tenant.id !== hydratedTenantId) {
+    setHydratedTenantId(profile.tenant.id);
     setCompanyName(profile.tenant.name);
     setMcNumber(profile.tenant.mc_number ?? "");
     setDotNumber(profile.tenant.dot_number ?? "");
     setSplitPercent(profile.tenant.default_split_percent);
     setDeductionUsd(profile.tenant.default_deduction_usd);
     setPaymentTermsDays(profile.tenant.payment_terms_days);
-  }, [profile]);
+  }
 
   useEffect(() => {
     let active = true;

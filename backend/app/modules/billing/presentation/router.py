@@ -120,7 +120,7 @@ async def _resolve_live_plans() -> list[dict]:
     detected_currency: str | None = None
     async with httpx.AsyncClient(timeout=8.0) as client:
         for plan in plans:
-            price_id = price_map.get(plan["id"])
+            price_id = price_map.get(str(plan["id"]))
             if not price_id:
                 continue
             try:
