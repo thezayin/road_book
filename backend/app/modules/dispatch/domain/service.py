@@ -208,6 +208,9 @@ class DispatchService:
             loaded_miles=payload.loaded_miles,
             rate_amount=payload.rate_amount,
             fuel_surcharge=payload.fuel_surcharge,
+            has_rate_con=payload.has_rate_con,
+            has_bol=payload.has_bol,
+            has_pod=payload.has_pod,
             notes=payload.notes,
         )
         created = await self.repo.create_load(load)

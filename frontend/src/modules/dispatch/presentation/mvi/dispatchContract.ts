@@ -31,6 +31,7 @@ export type DispatchIntent =
   | { type: "OPEN_ROW_DRAWER"; row: UiLoadRow; actionLabel?: string }
   | { type: "CLOSE_ROW_DRAWER" }
   | { type: "SAVE_LOAD_STATUS"; loadId: string; status: string; nextActionLabel: string }
+  | { type: "TOGGLE_LOAD_DOC"; loadId: string; docKey: "RC" | "BOL" | "POD"; nextValue: boolean }
   | { type: "TRIGGER_ROW_ACTION"; label: string }
   | { type: "OPEN_UPLOAD_RATE_CON" }
   | { type: "DISMISS_TOAST" }

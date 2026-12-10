@@ -32,6 +32,16 @@ export class DispatchRepository {
     });
   }
 
+  async updateLoadDocs(
+    loadId: string,
+    patch: { has_rate_con?: boolean; has_bol?: boolean; has_pod?: boolean }
+  ): Promise<void> {
+    await apiFetch(`/dispatch/loads/${loadId}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  }
+
   async sendHeartbeat(): Promise<void> {
     await apiFetch("/auth/heartbeat", { method: "POST" });
   }

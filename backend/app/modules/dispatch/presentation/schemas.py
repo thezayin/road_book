@@ -77,6 +77,9 @@ class LoadCreateRequest(BaseModel):
     loaded_miles: int | None = Field(default=None, ge=0)
     rate_amount: Decimal = Field(default=Decimal("0.00"), ge=0)
     fuel_surcharge: Decimal = Field(default=Decimal("0.00"), ge=0)
+    has_rate_con: bool = True
+    has_bol: bool = False
+    has_pod: bool = False
     notes: str | None = None
 
 
@@ -111,6 +114,9 @@ class LoadResponse(BaseModel):
     rate_amount: Decimal
     fuel_surcharge: Decimal
     total_revenue: Decimal
+    has_rate_con: bool = True
+    has_bol: bool = False
+    has_pod: bool = False
     notes: str | None
     created_at: datetime
 
@@ -126,4 +132,7 @@ class LoadUpdateRequest(BaseModel):
     commodity: str | None = Field(default=None, max_length=255)
     rate_amount: Decimal | None = Field(default=None, ge=0)
     fuel_surcharge: Decimal | None = Field(default=None, ge=0)
+    has_rate_con: bool | None = None
+    has_bol: bool | None = None
+    has_pod: bool | None = None
     notes: str | None = None

@@ -30,12 +30,15 @@ export function useDispatchMvi(onUnauthenticated: () => void) {
     }, 3200);
   }, []);
 
-  const refreshLoads = useCallback(async () => {
+  const refreshLoads = useCallback(async (): Promise<UiLoadRow[]> => {
     try {
       const dtos = await dispatchRepository.listLoads();
-      setLiveRows(dtos.map(mapApiLoadToDomain));
+      const mapped = dtos.map(mapApiLoadToDomain);
+      setLiveRows(mapped);
+      return mapped;
     } catch {
       onUnauthenticated();
+      return [];
     } finally {
       setLoading(false);
     }
@@ -143,6 +146,35 @@ export function useDispatchMvi(onUnauthenticated: () => void) {
             showToast(intent.nextActionLabel);
           } catch {
             showToast("Could not update load status.");
+          } finally {
+            setUpdatingLoad(false);
+          }
+          return;
+        }
+        case "TOGGLE_LOAD_DOC": {
+          if (!intent.loadId) {
+            showToast("Sample rows are read-only — add a live load to save paperwork.");
+            return;
+          }
+          setUpdatingLoad(true);
+          try {
+            const fieldMap = {
+              RC: "has_rate_con",
+              BOL: "has_bol",
+              POD: "has_pod",
+            } as const;
+            await dispatchRepository.updateLoadDocs(intent.loadId, {
+              [fieldMap[intent.docKey]]: intent.nextValue,
+            });
+            const updatedRows = await refreshLoads();
+            setSelectedRow((prev) =>
+              prev ? updatedRows.find((r) => r.rawId === intent.loadId) ?? prev : null
+            );
+            showToast(
+              `${intent.docKey} marked as ${intent.nextValue ? "on file" : "missing"}.`
+            );
+          } catch {
+            showToast(`Could not update ${intent.docKey} status.`);
           } finally {
             setUpdatingLoad(false);
           }

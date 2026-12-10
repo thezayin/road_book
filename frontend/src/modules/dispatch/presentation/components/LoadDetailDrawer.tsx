@@ -124,28 +124,58 @@ function LoadDetailDrawerContent({
             </div>
 
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                Paperwork Packet (RC / BOL / POD)
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Paperwork Packet (RC / BOL / POD)
+                </span>
+                <span className="text-[11px] text-slate-400">Click to toggle</span>
               </div>
               <div className="flex gap-2">
-                {row.docs.map((d) => (
-                  <div
-                    key={d.k}
-                    className="flex-1 rounded-2xl border border-slate-200/80 bg-white/85 p-3 flex flex-col gap-1"
-                  >
-                    <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-slate-900">
-                      <FileText className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
-                      {d.k}
-                    </span>
-                    <span className="text-[11px] font-medium text-slate-500">
-                      {d.state === "ok"
-                        ? "✓ On file"
-                        : d.state === "miss"
-                        ? "! Missing"
-                        : "– Pending"}
-                    </span>
-                  </div>
-                ))}
+                {row.docs.map((d) => {
+                  const isOk = d.state === "ok";
+                  return (
+                    <button
+                      key={d.k}
+                      type="button"
+                      disabled={updating}
+                      onClick={() =>
+                        dispatch({
+                          type: "TOGGLE_LOAD_DOC",
+                          loadId: row.rawId || "",
+                          docKey: d.k,
+                          nextValue: !isOk,
+                        })
+                      }
+                      className={`flex-1 rounded-2xl border p-3 flex flex-col gap-1 text-left transition cursor-pointer disabled:opacity-50 ${
+                        isOk
+                          ? "border-emerald-300 bg-emerald-50/70 hover:bg-emerald-50"
+                          : d.state === "miss"
+                          ? "border-amber-300 bg-amber-50/70 hover:bg-amber-50"
+                          : "border-slate-200/80 bg-white/85 hover:bg-slate-50"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-slate-900">
+                        <FileText className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
+                        {d.k}
+                      </span>
+                      <span
+                        className={`text-[11px] font-semibold ${
+                          isOk
+                            ? "text-emerald-800"
+                            : d.state === "miss"
+                            ? "text-amber-800"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {isOk
+                          ? "✓ On file"
+                          : d.state === "miss"
+                          ? "! Missing"
+                          : "– Pending"}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

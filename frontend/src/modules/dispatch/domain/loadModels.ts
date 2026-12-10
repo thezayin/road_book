@@ -73,6 +73,9 @@ export interface ApiLoadDto {
   destination_state: string;
   total_revenue: string;
   pickup_at?: string | null;
+  has_rate_con?: boolean;
+  has_bol?: boolean;
+  has_pod?: boolean;
 }
 
 function formatDateTimeLabel(isoOrLabel: string): { label: string; ts: number } {
@@ -278,12 +281,39 @@ export const SAMPLE_TODO_ALERTS: TodoAlert[] = [
   },
 ];
 
+function buildDocsChecklist(item: ApiLoadDto, st: string): UiDocBadge[] {
+  const hasRc = item.has_rate_con ?? true;
+  const hasBol = item.has_bol ?? false;
+  const hasPod = item.has_pod ?? false;
+  const postDelivery = st === "delivered" || st === "invoiced" || st === "paid";
+
+  return [
+    {
+      k: "RC",
+      state: hasRc ? "ok" : "miss",
+      title: hasRc ? "RC received" : "RC missing",
+    },
+    {
+      k: "BOL",
+      state: hasBol ? "ok" : postDelivery || st === "in_transit" ? "miss" : "pend",
+      title: hasBol ? "BOL received" : "BOL pending",
+    },
+    {
+      k: "POD",
+      state: hasPod ? "ok" : postDelivery ? "miss" : "pend",
+      title: hasPod ? "POD received" : postDelivery ? "POD missing" : "POD not due yet",
+    },
+  ];
+}
+
 export function mapApiLoadToDomain(item: ApiLoadDto): UiLoadRow {
   const num = Number.parseFloat(item.total_revenue || "0") || 0;
   const formattedRate = `$${num.toLocaleString("en-US", {
     maximumFractionDigits: 0,
   })}`;
   const st = (item.status || "new").toLowerCase();
+  const docs = buildDocsChecklist(item, st);
+  const hasPod = item.has_pod ?? false;
   const dtInfo = item.pickup_at
     ? formatDateTimeLabel(item.pickup_at)
     : {
@@ -308,16 +338,12 @@ export function mapApiLoadToDomain(item: ApiLoadDto): UiLoadRow {
       broker: item.broker_name || "Direct Shipper",
       rateNum: num,
       rate: formattedRate,
-      docs: [
-        { k: "RC", state: "ok", title: "RC received" },
-        { k: "BOL", state: "ok", title: "BOL received" },
-        { k: "POD", state: "ok", title: "POD received" },
-      ],
-      stTone: "info",
-      stGlyph: "●",
-      status: "Ready to invoice",
-      next: "Create invoice",
-      tabCategory: "Delivered",
+      docs,
+      stTone: hasPod ? "info" : "warn",
+      stGlyph: hasPod ? "●" : "!",
+      status: hasPod ? "Ready to invoice" : "Needs POD",
+      next: hasPod ? "Create invoice" : "Request POD",
+      tabCategory: hasPod ? "Delivered" : "Needs attention",
     };
   }
 
@@ -333,11 +359,7 @@ export function mapApiLoadToDomain(item: ApiLoadDto): UiLoadRow {
       broker: item.broker_name || "Direct Shipper",
       rateNum: num,
       rate: formattedRate,
-      docs: [
-        { k: "RC", state: "ok", title: "RC received" },
-        { k: "BOL", state: "ok", title: "BOL received" },
-        { k: "POD", state: "ok", title: "POD received" },
-      ],
+      docs,
       stTone: "neutral",
       stGlyph: "●",
       status: "Invoiced",
@@ -358,11 +380,7 @@ export function mapApiLoadToDomain(item: ApiLoadDto): UiLoadRow {
       broker: item.broker_name || "Direct Shipper",
       rateNum: num,
       rate: formattedRate,
-      docs: [
-        { k: "RC", state: "ok", title: "RC received" },
-        { k: "BOL", state: "ok", title: "BOL received" },
-        { k: "POD", state: "ok", title: "POD received" },
-      ],
+      docs,
       stTone: "ok",
       stGlyph: "✓",
       status: "Paid",
@@ -382,11 +400,7 @@ export function mapApiLoadToDomain(item: ApiLoadDto): UiLoadRow {
     broker: item.broker_name || "Direct Shipper",
     rateNum: num,
     rate: formattedRate,
-    docs: [
-      { k: "RC", state: "ok", title: "RC received" },
-      { k: "BOL", state: "ok", title: "BOL received" },
-      { k: "POD", state: "pend", title: "POD not due yet" },
-    ],
+    docs,
     stTone: "neutral",
     stGlyph: "●",
     status: st === "in_transit" ? "In transit" : "Booked",

@@ -4,6 +4,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Enum,
     ForeignKey,
@@ -169,6 +170,15 @@ class LoadModel(Base):
     )
     fuel_surcharge: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), default=Decimal("0.00"), nullable=False
+    )
+    has_rate_con: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+    has_bol: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    has_pod: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
