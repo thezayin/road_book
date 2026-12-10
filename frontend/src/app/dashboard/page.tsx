@@ -15,7 +15,11 @@ import { useFleetMvi } from "@/modules/fleet/presentation/mvi/useFleetMvi";
 import { FleetDirectoryView } from "@/modules/fleet/presentation/components/FleetDirectoryView";
 import { InvoicesWorkspaceView } from "@/modules/billing/presentation/components/InvoicesWorkspaceView";
 import { SettlementsWorkspaceView } from "@/modules/billing/presentation/components/SettlementsWorkspaceView";
-import { WorkspaceSettingsView } from "@/modules/settings/presentation/components/WorkspaceSettingsView";
+import { apiFetch } from "@/core/api/httpClient";
+import {
+  WorkspaceSettingsView,
+  WorkspaceUserProfile,
+} from "@/modules/settings/presentation/components/WorkspaceSettingsView";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -38,6 +42,7 @@ export default function DashboardPage() {
     useUploadMvi(handleRateConSaved);
 
   const [todayFormatted, setTodayFormatted] = useState<string>("");
+  const [workspaceProfile, setWorkspaceProfile] = useState<WorkspaceUserProfile | null>(null);
 
   useEffect(() => {
     setTodayFormatted(
@@ -47,6 +52,9 @@ export default function DashboardPage() {
         month: "short",
       }).format(new Date())
     );
+    apiFetch<WorkspaceUserProfile>("/auth/me")
+      .then((p) => setWorkspaceProfile(p))
+      .catch(() => {});
   }, []);
 
   const pageTitle =
@@ -177,11 +185,16 @@ export default function DashboardPage() {
             <SettlementsWorkspaceView
               rows={model.allRows}
               updatingLoad={model.updatingLoad}
+              defaultSplitPercent={workspaceProfile?.tenant.default_split_percent ?? 80}
+              defaultDeductionUsd={workspaceProfile?.tenant.default_deduction_usd ?? 25}
               dispatch={dispatch}
             />
           ) : model.activeNav === "Settings" ? (
             <WorkspaceSettingsView
               rows={model.allRows}
+              liveCount={model.liveCount}
+              profile={workspaceProfile}
+              onProfileUpdated={(updated) => setWorkspaceProfile(updated)}
               onBackToLoads={() => dispatch({ type: "SELECT_NAV", nav: "Loads" })}
               onNotify={(msg) =>
                 dispatch({ type: "TRIGGER_ROW_ACTION", label: msg })

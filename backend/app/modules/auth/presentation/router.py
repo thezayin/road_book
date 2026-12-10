@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database.models.identity import TenantRole
 from app.core.database.session import get_db_session
 from app.core.exceptions.errors import UnauthorizedError
 from app.core.security.auth import (
@@ -9,12 +10,14 @@ from app.core.security.auth import (
     bearer_scheme,
     decode_supabase_jwt,
     get_current_user,
+    require_tenant_roles,
 )
 from app.core.strings.messages import ErrorMessages
 from app.modules.auth.domain.service import AuthService
 from app.modules.auth.presentation.schemas import (
     AuthSyncRequest,
     UserProfileResponse,
+    WorkspaceSettingsUpdateRequest,
 )
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -68,5 +71,22 @@ async def delete_gdpr_account(
     service = AuthService(session)
     return await service.erase_account(
         supabase_uid=current_user.supabase_uid,
+        request=request,
+    )
+
+
+@router.patch("/workspace", response_model=UserProfileResponse)
+async def update_workspace_settings(
+    payload: WorkspaceSettingsUpdateRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(
+        require_tenant_roles(TenantRole.OWNER, TenantRole.ADMIN)
+    ),
+    session: AsyncSession = Depends(get_db_session),
+) -> UserProfileResponse:
+    service = AuthService(session)
+    return await service.update_workspace_settings(
+        supabase_uid=current_user.supabase_uid,
+        payload=payload,
         request=request,
     )

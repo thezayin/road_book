@@ -16,10 +16,24 @@ class AuthSyncRequest(BaseModel):
     device_type: str | None = Field(default=None, max_length=64)
 
 
+class WorkspaceSettingsUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    mc_number: str | None = Field(default=None, max_length=64)
+    dot_number: str | None = Field(default=None, max_length=64)
+    default_split_percent: int | None = Field(default=None, ge=0, le=100)
+    default_deduction_usd: int | None = Field(default=None, ge=0, le=10000)
+    payment_terms_days: int | None = Field(default=None, ge=0, le=365)
+
+
 class TenantSummaryResponse(BaseModel):
     id: uuid.UUID
     name: str
     slug: str
+    mc_number: str | None = None
+    dot_number: str | None = None
+    default_split_percent: int = 80
+    default_deduction_usd: int = 25
+    payment_terms_days: int = 30
     status: AccountStatus
 
 

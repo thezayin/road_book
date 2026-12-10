@@ -82,3 +82,80 @@ async def test_patch_load_update_and_gdpr_export_erasure(
         # Original supabase_uid is anonymized so /auth/me no longer resolves it
         post_erase_me = await client.get("/api/v1/auth/me", headers=headers)
         assert post_erase_me.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_patch_workspace_settings_and_rbac(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.core.database.models.identity import TenantRole, UserModel
+    from app.core.database.session import engine
+
+    monkeypatch.setattr(settings, "SUPABASE_JWT_SECRET", TEST_JWT_SECRET)
+    monkeypatch.setattr("app.core.security.auth.settings.SUPABASE_JWT_SECRET", TEST_JWT_SECRET)
+
+    sub = f"supa-ws-{uuid.uuid4().hex[:8]}"
+    email = f"ws-{uuid.uuid4().hex[:6]}@roadbook.test"
+    token = _make_token(sub, email)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        sync_res = await client.post(
+            "/api/v1/auth/sync",
+            json={"full_name": "Zain Owner", "company_name": "Initial Fleet"},
+            headers=headers,
+        )
+        assert sync_res.status_code == 200
+        assert sync_res.json()["tenant"]["default_split_percent"] == 80
+
+        patch_res = await client.patch(
+            "/api/v1/auth/workspace",
+            json={
+                "name": "Apex Carrier Group LLC",
+                "mc_number": "MC-998877",
+                "dot_number": "4455667",
+                "default_split_percent": 85,
+                "default_deduction_usd": 40,
+                "payment_terms_days": 15,
+            },
+            headers=headers,
+        )
+        assert patch_res.status_code == 200
+        tenant_data = patch_res.json()["tenant"]
+        assert tenant_data["name"] == "Apex Carrier Group LLC"
+        assert tenant_data["mc_number"] == "MC-998877"
+        assert tenant_data["dot_number"] == "4455667"
+        assert tenant_data["default_split_percent"] == 85
+        assert tenant_data["default_deduction_usd"] == 40
+        assert tenant_data["payment_terms_days"] == 15
+
+        me_res = await client.get("/api/v1/auth/me", headers=headers)
+        assert me_res.status_code == 200
+        assert me_res.json()["tenant"]["mc_number"] == "MC-998877"
+
+        bad_res = await client.patch(
+            "/api/v1/auth/workspace",
+            json={"default_split_percent": 150},
+            headers=headers,
+        )
+        assert bad_res.status_code == 422
+
+        # Demote user to DISPATCHER and verify RBAC blocks workspace mutations
+        SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+        async with SessionLocal() as db:
+            await db.execute(
+                update(UserModel)
+                .where(UserModel.supabase_uid == sub)
+                .values(tenant_role=TenantRole.DISPATCHER)
+            )
+            await db.commit()
+
+        forbidden_res = await client.patch(
+            "/api/v1/auth/workspace",
+            json={"name": "Unauthorized Rename"},
+            headers=headers,
+        )
+        assert forbidden_res.status_code == 403

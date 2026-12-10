@@ -15,16 +15,20 @@ import { DispatchIntent } from "@/modules/dispatch/presentation/mvi/dispatchCont
 interface SettlementsWorkspaceViewProps {
   rows: UiLoadRow[];
   updatingLoad: boolean;
+  defaultSplitPercent?: number;
+  defaultDeductionUsd?: number;
   dispatch: (intent: DispatchIntent) => void;
 }
 
 export function SettlementsWorkspaceView({
   rows,
   updatingLoad,
+  defaultSplitPercent = 80,
+  defaultDeductionUsd = 25,
   dispatch,
 }: SettlementsWorkspaceViewProps) {
-  const [splitPercent, setSplitPercent] = useState<number>(80);
-  const [deductionPerLoad, setDeductionPerLoad] = useState<number>(25);
+  const [splitPercent, setSplitPercent] = useState<number>(defaultSplitPercent);
+  const [deductionPerLoad, setDeductionPerLoad] = useState<number>(defaultDeductionUsd);
   const [statusFilter, setStatusFilter] = useState<"All" | "Ready" | "Settled">("All");
   const [query, setQuery] = useState("");
   const [settledIds, setSettledIds] = useState<Record<string, boolean>>({});

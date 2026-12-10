@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, func
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -42,6 +42,15 @@ class TenantModel(Base):
     slug: Mapped[str] = mapped_column(String(120), unique=True, nullable=False, index=True)
     mc_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
     dot_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    default_split_percent: Mapped[int] = mapped_column(
+        Integer, default=80, server_default="80", nullable=False
+    )
+    default_deduction_usd: Mapped[int] = mapped_column(
+        Integer, default=25, server_default="25", nullable=False
+    )
+    payment_terms_days: Mapped[int] = mapped_column(
+        Integer, default=30, server_default="30", nullable=False
+    )
     status: Mapped[AccountStatus] = mapped_column(
         Enum(AccountStatus, name="account_status"),
         default=AccountStatus.ACTIVE,

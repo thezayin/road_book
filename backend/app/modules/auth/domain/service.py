@@ -18,6 +18,7 @@ from app.modules.auth.presentation.schemas import (
     AuthSyncRequest,
     TenantSummaryResponse,
     UserProfileResponse,
+    WorkspaceSettingsUpdateRequest,
 )
 
 
@@ -36,6 +37,11 @@ def _to_profile_response(user: UserModel) -> UserProfileResponse:
             id=user.tenant.id,
             name=user.tenant.name,
             slug=user.tenant.slug,
+            mc_number=user.tenant.mc_number,
+            dot_number=user.tenant.dot_number,
+            default_split_percent=user.tenant.default_split_percent,
+            default_deduction_usd=user.tenant.default_deduction_usd,
+            payment_terms_days=user.tenant.payment_terms_days,
             status=user.tenant.status,
         ),
     )
@@ -148,6 +154,42 @@ class AuthService:
         user = await self.repo.get_user_by_supabase_uid(supabase_uid)
         if user is None:
             raise UnauthorizedError("User profile has not been provisioned.")
+        return _to_profile_response(user)
+
+    async def update_workspace_settings(
+        self,
+        *,
+        supabase_uid: str,
+        payload: WorkspaceSettingsUpdateRequest,
+        request: Request,
+    ) -> UserProfileResponse:
+        user = await self.repo.get_user_by_supabase_uid(supabase_uid)
+        if user is None:
+            raise UnauthorizedError("User profile has not been provisioned.")
+
+        updates = payload.model_dump(exclude_unset=True)
+        for field, value in updates.items():
+            if isinstance(value, str):
+                cleaned = value.strip()
+                if field == "name":
+                    if not cleaned:
+                        continue
+                    setattr(user.tenant, field, cleaned)
+                else:
+                    setattr(user.tenant, field, cleaned or None)
+            elif value is not None:
+                setattr(user.tenant, field, value)
+
+        await self.audit.record_audit_log(
+            action="tenant.workspace_updated",
+            actor_id=user.id,
+            tenant_id=user.tenant_id,
+            target_type="tenant",
+            target_id=str(user.tenant_id),
+            request=request,
+            metadata={"updated_fields": list(updates.keys())},
+        )
+        await self.session.commit()
         return _to_profile_response(user)
 
     async def export_personal_data(self, supabase_uid: str) -> dict:
