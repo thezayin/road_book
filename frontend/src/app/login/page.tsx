@@ -131,7 +131,11 @@ function LoginFormInner() {
         </form>
 
         <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span>New to Roadbook?</span>
+          <div className="flex items-center gap-3">
+            <Link href="/calculators" className="hover:text-slate-900 underline-offset-4 hover:underline">Free Calculators</Link>
+            <span>·</span>
+            <Link href="/pricing" className="hover:text-slate-900 underline-offset-4 hover:underline">Pricing</Link>
+          </div>
           <Link
             href="/signup"
             className="font-semibold text-slate-900 hover:underline"

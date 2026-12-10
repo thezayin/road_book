@@ -130,6 +130,12 @@ export default function FreightCalculatorsPage() {
 
           <div className="flex items-center gap-3">
             <Link
+              href="/pricing"
+              className="text-xs font-semibold text-slate-600 hover:text-slate-900"
+            >
+              Pricing
+            </Link>
+            <Link
               href="/login"
               className="text-xs font-semibold text-slate-600 hover:text-slate-900"
             >

@@ -41,6 +41,14 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
 
+    # Stripe Billing
+    STRIPE_SECRET_KEY: str = ""
+    STRIPE_WEBHOOK_SECRET: str = ""
+    STRIPE_PRICE_SOLO: str = ""
+    STRIPE_PRICE_AGENCY: str = ""
+    STRIPE_PRICE_TEAM: str = ""
+    FRONTEND_BASE_URL: str = "http://localhost:3000"
+
     # Observability
     SENTRY_DSN_BACKEND: str = ""
     POSTHOG_API_KEY: str = ""

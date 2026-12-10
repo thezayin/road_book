@@ -1,6 +1,8 @@
 import uuid
+from datetime import UTC, datetime
 
-from fastapi import Request
+from fastapi import HTTPException, Request, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database.models.dispatch import (
@@ -10,6 +12,7 @@ from app.core.database.models.dispatch import (
     LoadModel,
     LoadStatus,
 )
+from app.core.database.models.identity import TenantModel
 from app.core.exceptions.errors import NotFoundError
 from app.core.security.audit import AuditService
 from app.modules.dispatch.data.repository import DispatchRepository
@@ -175,6 +178,26 @@ class DispatchService:
         payload: LoadCreateRequest,
         request: Request,
     ) -> LoadResponse:
+        tenant_res = await self.session.execute(
+            select(TenantModel).where(TenantModel.id == tenant_id)
+        )
+        tenant = tenant_res.scalar_one_or_none()
+        if tenant is not None and tenant.plan_tier == "free":
+            now = datetime.now(UTC)
+            month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            count_res = await self.session.execute(
+                select(func.count(LoadModel.id)).where(
+                    LoadModel.tenant_id == tenant_id,
+                    LoadModel.created_at >= month_start,
+                )
+            )
+            monthly_count = int(count_res.scalar_one() or 0)
+            if monthly_count >= 5:
+                raise HTTPException(
+                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                    detail="Free plan includes up to 5 loads per month. Upgrade to Solo ($19/mo) for unlimited loads.",
+                )
+
         if payload.broker_id is not None:
             broker = await self.repo.get_broker(tenant_id, payload.broker_id)
             if broker is None:

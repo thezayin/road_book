@@ -51,6 +51,14 @@ class TenantModel(Base):
     payment_terms_days: Mapped[int] = mapped_column(
         Integer, default=30, server_default="30", nullable=False
     )
+    plan_tier: Mapped[str] = mapped_column(
+        String(32), default="free", server_default="free", nullable=False
+    )
+    subscription_status: Mapped[str] = mapped_column(
+        String(32), default="active", server_default="active", nullable=False
+    )
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    stripe_subscription_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[AccountStatus] = mapped_column(
         Enum(AccountStatus, name="account_status"),
         default=AccountStatus.ACTIVE,

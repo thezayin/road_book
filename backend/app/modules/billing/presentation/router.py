@@ -1,0 +1,250 @@
+import hashlib
+import hmac
+import json
+import time
+import uuid
+from datetime import UTC, datetime
+
+import httpx
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config.settings import get_settings
+from app.core.database.models.dispatch import LoadModel
+from app.core.database.models.identity import TenantModel, TenantRole
+from app.core.database.session import get_db_session
+from app.core.security.audit import AuditService
+from app.core.security.auth import AuthenticatedUser, get_current_user, require_tenant_roles
+
+router = APIRouter(prefix="/billing", tags=["Billing"])
+settings = get_settings()
+
+PLAN_CATALOG = [
+    {
+        "id": "free",
+        "name": "Free",
+        "price_usd": 0,
+        "monthly_load_limit": 5,
+        "max_users": 1,
+        "features": [
+            "Up to 5 loads per month",
+            "AI rate confirmation extraction",
+            "Printable carrier invoice snapshots",
+        ],
+    },
+    {
+        "id": "solo",
+        "name": "Solo",
+        "price_usd": 19,
+        "monthly_load_limit": None,
+        "max_users": 1,
+        "features": [
+            "Unlimited loads",
+            "RC / BOL / POD paperwork checklist",
+            "Driver & carrier settlement statements",
+        ],
+    },
+    {
+        "id": "agency",
+        "name": "Agency",
+        "price_usd": 49,
+        "monthly_load_limit": None,
+        "max_users": 5,
+        "features": [
+            "Up to 5 dispatchers / team members",
+            "Multiple carriers & split-fee defaults",
+            "Priority rate-con parsing",
+        ],
+    },
+    {
+        "id": "team",
+        "name": "Team",
+        "price_usd": 99,
+        "monthly_load_limit": None,
+        "max_users": 15,
+        "features": [
+            "Up to 15 users",
+            "Full GDPR JSON & audit log exports",
+            "Priority onboarding & support",
+        ],
+    },
+]
+
+
+class CheckoutRequest(BaseModel):
+    plan_id: str = Field(pattern="^(solo|agency|team)$")
+
+
+@router.get("/plans")
+async def list_public_plans() -> dict:
+    return {"plans": PLAN_CATALOG}
+
+
+@router.get("/subscription")
+async def get_workspace_subscription(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    tenant_res = await session.execute(
+        select(TenantModel).where(TenantModel.id == current_user.tenant_id)
+    )
+    tenant = tenant_res.scalar_one()
+
+    now = datetime.now(UTC)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    count_res = await session.execute(
+        select(func.count(LoadModel.id)).where(
+            LoadModel.tenant_id == tenant.id,
+            LoadModel.created_at >= month_start,
+        )
+    )
+    loads_used = int(count_res.scalar_one() or 0)
+    monthly_limit = 5 if tenant.plan_tier == "free" else None
+
+    return {
+        "plan_tier": tenant.plan_tier,
+        "subscription_status": tenant.subscription_status,
+        "loads_used_this_month": loads_used,
+        "monthly_load_limit": monthly_limit,
+        "stripe_configured": bool(settings.STRIPE_SECRET_KEY),
+        "plans": PLAN_CATALOG,
+    }
+
+
+@router.post("/checkout")
+async def create_stripe_checkout_session(
+    payload: CheckoutRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(
+        require_tenant_roles(TenantRole.OWNER, TenantRole.ADMIN)
+    ),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    price_map = {
+        "solo": settings.STRIPE_PRICE_SOLO,
+        "agency": settings.STRIPE_PRICE_AGENCY,
+        "team": settings.STRIPE_PRICE_TEAM,
+    }
+    price_id = price_map.get(payload.plan_id, "")
+    if not settings.STRIPE_SECRET_KEY or not price_id:
+        return {
+            "checkout_configured": False,
+            "checkout_url": None,
+            "message": "Stripe keys are not configured yet. Add STRIPE_SECRET_KEY and STRIPE_PRICE_* in backend/.env to enable live checkout.",
+        }
+
+    form_data = {
+        "mode": "subscription",
+        "success_url": f"{settings.FRONTEND_BASE_URL}/dashboard?billing=success&plan={payload.plan_id}",
+        "cancel_url": f"{settings.FRONTEND_BASE_URL}/pricing?billing=canceled",
+        "client_reference_id": str(current_user.tenant_id),
+        "customer_email": current_user.email,
+        "line_items[0][price]": price_id,
+        "line_items[0][quantity]": "1",
+        "metadata[tenant_id]": str(current_user.tenant_id),
+        "metadata[plan_id]": payload.plan_id,
+    }
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.post(
+            "https://api.stripe.com/v1/checkout/sessions",
+            data=form_data,
+            headers={"Authorization": f"Bearer {settings.STRIPE_SECRET_KEY}"},
+        )
+
+    if resp.status_code >= 400:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Stripe checkout session could not be created.",
+        )
+
+    data = resp.json()
+    audit = AuditService(session)
+    await audit.record_audit_log(
+        action="billing.checkout_initiated",
+        actor_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        target_type="tenant",
+        target_id=str(current_user.tenant_id),
+        request=request,
+        metadata={"plan_id": payload.plan_id},
+    )
+    await session.commit()
+
+    return {
+        "checkout_configured": True,
+        "checkout_url": data.get("url"),
+    }
+
+
+def _verify_stripe_signature(payload_bytes: bytes, sig_header: str, secret: str) -> bool:
+    parts = dict(item.split("=", 1) for item in sig_header.split(",") if "=" in item)
+    timestamp = parts.get("t")
+    signature = parts.get("v1")
+    if not timestamp or not signature:
+        return False
+    if abs(time.time() - int(timestamp)) > 300:
+        return False
+    signed_payload = f"{timestamp}.".encode() + payload_bytes
+    expected = hmac.new(secret.encode(), signed_payload, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature)
+
+
+@router.post("/webhook")
+async def stripe_webhook(
+    request: Request,
+    stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    raw_body = await request.body()
+    if settings.STRIPE_WEBHOOK_SECRET and (
+        not stripe_signature
+        or not _verify_stripe_signature(raw_body, stripe_signature, settings.STRIPE_WEBHOOK_SECRET)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Stripe webhook signature.",
+        )
+
+    event = json.loads(raw_body.decode("utf-8"))
+    event_type = event.get("type", "")
+    obj = event.get("data", {}).get("object", {})
+    metadata = obj.get("metadata") or {}
+    tenant_id_str = metadata.get("tenant_id") or obj.get("client_reference_id")
+
+    if tenant_id_str:
+        try:
+            tenant_uuid = uuid.UUID(tenant_id_str)
+        except ValueError:
+            return {"received": True}
+
+        res = await session.execute(select(TenantModel).where(TenantModel.id == tenant_uuid))
+        tenant = res.scalar_one_or_none()
+        if tenant is not None:
+            if event_type == "checkout.session.completed":
+                plan_id = metadata.get("plan_id", "solo")
+                if plan_id in {"solo", "agency", "team"}:
+                    tenant.plan_tier = plan_id
+                tenant.subscription_status = "active"
+                if obj.get("customer"):
+                    tenant.stripe_customer_id = str(obj["customer"])
+                if obj.get("subscription"):
+                    tenant.stripe_subscription_id = str(obj["subscription"])
+            elif event_type == "customer.subscription.deleted":
+                tenant.plan_tier = "free"
+                tenant.subscription_status = "canceled"
+
+            audit = AuditService(session)
+            await audit.record_audit_log(
+                action=f"billing.{event_type}",
+                tenant_id=tenant.id,
+                target_type="tenant",
+                target_id=str(tenant.id),
+                request=request,
+                metadata={"plan_tier": tenant.plan_tier},
+            )
+            await session.commit()
+
+    return {"received": True}

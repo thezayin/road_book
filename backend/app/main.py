@@ -12,6 +12,7 @@ from app.core.database.session import engine
 from app.core.exceptions.errors import register_exception_handlers
 from app.modules.admin.presentation.router import router as admin_router
 from app.modules.auth.presentation.router import router as auth_router
+from app.modules.billing.presentation.router import router as billing_router
 from app.modules.dispatch.presentation.router import router as dispatch_router
 from app.modules.documents.presentation.router import router as documents_router
 
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(billing_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_router, prefix=settings.API_V1_PREFIX)
     app.include_router(dispatch_router, prefix=settings.API_V1_PREFIX)
     app.include_router(documents_router, prefix=settings.API_V1_PREFIX)
