@@ -10,11 +10,13 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { UiLoadRow } from "@/modules/dispatch/domain/loadModels";
+import { WorkspaceTenantProfile } from "@/modules/settings/presentation/components/WorkspaceSettingsView";
 import { DispatchIntent } from "@/modules/dispatch/presentation/mvi/dispatchContract";
 
 interface SettlementsWorkspaceViewProps {
   rows: UiLoadRow[];
   updatingLoad: boolean;
+  tenant?: WorkspaceTenantProfile | null;
   defaultSplitPercent?: number;
   defaultDeductionUsd?: number;
   dispatch: (intent: DispatchIntent) => void;
@@ -23,6 +25,7 @@ interface SettlementsWorkspaceViewProps {
 export function SettlementsWorkspaceView({
   rows,
   updatingLoad,
+  tenant = null,
   defaultSplitPercent = 80,
   defaultDeductionUsd = 25,
   dispatch,
@@ -325,6 +328,22 @@ export function SettlementsWorkspaceView({
             </div>
 
             <div className="p-6 space-y-3 text-xs text-slate-700">
+              {tenant && (
+                <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Issuing Carrier
+                    </div>
+                    <div className="font-semibold text-slate-900">
+                      {tenant.name}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 font-mono text-[11px] text-slate-700">
+                    {tenant.mc_number && <span>MC: {tenant.mc_number}</span>}
+                    {tenant.dot_number && <span>USDOT: {tenant.dot_number}</span>}
+                  </div>
+                </div>
+              )}
               <div className="flex justify-between py-1.5 border-b border-slate-100">
                 <span className="text-slate-500">Route &amp; Date</span>
                 <span className="font-semibold text-slate-900">

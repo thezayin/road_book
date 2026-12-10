@@ -179,12 +179,14 @@ export default function DashboardPage() {
             <InvoicesWorkspaceView
               rows={model.allRows}
               updatingLoad={model.updatingLoad}
+              tenant={workspaceProfile?.tenant ?? null}
               dispatch={dispatch}
             />
           ) : model.activeNav === "Settlements" ? (
             <SettlementsWorkspaceView
               rows={model.allRows}
               updatingLoad={model.updatingLoad}
+              tenant={workspaceProfile?.tenant ?? null}
               defaultSplitPercent={workspaceProfile?.tenant.default_split_percent ?? 80}
               defaultDeductionUsd={workspaceProfile?.tenant.default_deduction_usd ?? 25}
               dispatch={dispatch}
